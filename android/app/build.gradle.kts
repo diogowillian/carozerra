@@ -12,7 +12,7 @@ android {
         minSdk = 29
         targetSdk = 36
         versionCode = 2
-        versionName = "1.3.0-beta.2"
+        versionName = "1.3.0-modos.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
