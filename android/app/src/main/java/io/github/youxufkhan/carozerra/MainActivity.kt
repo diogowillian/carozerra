@@ -47,6 +47,7 @@ class MainActivity : Activity() {
         }
         // One repository for the whole app: the gallery and the view share its
         // LRU and its thumbnail cache.
+        ClipLibrary.init(this)
         repo = ClipRepository(assets)
         view = FaceplateView(this, repo)
         audio = AudioBridge(this)
@@ -123,13 +124,38 @@ class MainActivity : Activity() {
         root.addView(card)
         settings = PlaySettings.load(this)
         view.displayOnly = settings.displayOnly
-        modeMenu = ModeMenu(this, settings, onStart = { applySettings(it) }, onExit = { finish() })
+        modeMenu = ModeMenu(this, settings,
+            onStart = { applySettings(it) }, onExit = { finish() },
+            onDownload = { startDownload() })
         root.addView(modeMenu)
         setContentView(root)
 
         // SelftestTest explicitly dismisses this before sampling the OEL -- if you
         // add another overlay that auto-shows at launch, update that test too.
         modeMenu.show(withCountdown = true)
+    }
+
+    private val downloader by lazy { ClipDownloader(this) }
+
+    private fun startDownload() {
+        modeMenu.setLibraryStatus("Conectando ao GitHub…", busy = true)
+        downloader.start(
+            onProgress = { done, total, failed ->
+                modeMenu.setLibraryStatus(
+                    "Baixando $done de $total" + if (failed > 0) " ($failed com erro)" else "",
+                    busy = true,
+                )
+            },
+            onDone = { failed ->
+                view.reloadFace()
+                modeMenu.refreshLibrary()
+                if (failed > 0) modeMenu.setLibraryStatus(
+                    "${ClipLibrary.downloadedCount} de ${ClipCatalog.all.size} clipes. " +
+                        "$failed arquivos falharam: confira a internet e toque de novo.",
+                    busy = false,
+                )
+            },
+        )
     }
 
     private fun openMenu() {
@@ -143,7 +169,7 @@ class MainActivity : Activity() {
         poll.removeCallbacks(autoplay)
         when (s.mode) {
             PlayMode.FIXED -> {
-                if (s.fixedClip in ClipCatalog.all) view.select(s.fixedClip)
+                if (s.fixedClip in ClipLibrary.all) view.select(s.fixedClip)
                 gallery.show()
             }
             else -> {

@@ -91,7 +91,11 @@ class ClipRepository(private val assets: AssetManager) {
     }
 
     private fun decode(name: String): LkdClip =
-        assets.open("clips/$name").use { LkdDecoder.decode(it.readBytes(), name) }
+        LkdDecoder.decode(
+            ClipLibrary.fileFor(name)?.readBytes()
+                ?: assets.open("clips/$name").use { it.readBytes() },
+            name,
+        )
 
     private fun toBitmap(clip: LkdClip, index: Int): Bitmap =
         Bitmap.createBitmap(

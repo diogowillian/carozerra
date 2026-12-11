@@ -26,7 +26,7 @@ data class PlaySettings(
 ) {
     /** The clips the automatic modes draw from. Stills never move, so they are optional. */
     val pool: List<String>
-        get() = if (animatedOnly) ClipCatalog.all.filter { "still" !in it } else ClipCatalog.all
+        get() = if (animatedOnly) ClipLibrary.all.filter { "still" !in it } else ClipLibrary.all
 
     fun save(ctx: Context) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -68,7 +68,29 @@ class ModeMenu(
     initial: PlaySettings,
     private val onStart: (PlaySettings) -> Unit,
     private val onExit: () -> Unit,
+    private val onDownload: () -> Unit,
 ) : FrameLayout(context) {
+
+    private lateinit var libraryLabel: TextView
+    private lateinit var downloadButton: TextView
+
+    /** Called by the activity as the download runs. */
+    fun setLibraryStatus(text: String, busy: Boolean) {
+        libraryLabel.text = text
+        downloadButton.isEnabled = !busy
+        downloadButton.alpha = if (busy) 0.4f else 1f
+    }
+
+    fun refreshLibrary() {
+        val n = ClipLibrary.downloadedCount
+        val total = ClipCatalog.all.size
+        setLibraryStatus(
+            if (n == 0) "Nenhum clipe baixado. Só o clipe de teste está disponível."
+            else "$n de $total clipes no aparelho",
+            busy = false,
+        )
+        downloadButton.text = if (n >= total) "Verificar clipes" else "Baixar clipes do repositório"
+    }
 
     private var settings = initial
     private val handler = Handler(Looper.getMainLooper())
@@ -123,6 +145,13 @@ class ModeMenu(
             { settings.animatedOnly }, { settings = settings.copy(animatedOnly = it) }
         ))
 
+        section(column, "Biblioteca")
+        libraryLabel = label("", 15f, alpha = 0.85f)
+        column.addView(libraryLabel)
+        downloadButton = button("Baixar clipes do repositório", primary = false) { onDownload() }
+        column.addView(downloadButton)
+        column.addView(label("Fonte: github.com/${ClipDownloader.DEFAULT_REPO}", 12f, alpha = 0.5f))
+
         section(column, "Tela")
         column.addView(choiceRow(
             listOf("Rádio completo" to false, "Só o display" to true),
@@ -157,6 +186,7 @@ class ModeMenu(
 
     fun show(withCountdown: Boolean) {
         rebuilders.forEach { it() }
+        refreshLibrary()
         visibility = View.VISIBLE
         handler.removeCallbacks(tick)
         if (withCountdown) {

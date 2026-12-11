@@ -23,8 +23,14 @@ class GalleryOverlay(
 
     private data class Row(val category: String, val clip: String)
 
-    private val rows: List<Row> =
-        ClipCatalog.categories.flatMap { c -> c.clips.map { Row(c.name, it) } }
+    private var rows: List<Row> = emptyList()
+    private val adapter = Adapter()
+
+    /** Re-read the library: downloads add clips while the app runs. */
+    private fun reload() {
+        rows = ClipLibrary.categories.flatMap { c -> c.clips.map { Row(c.name, it) } }
+        adapter.notifyDataSetChanged()
+    }
 
     val isShowing: Boolean get() = visibility == View.VISIBLE
 
@@ -34,7 +40,7 @@ class GalleryOverlay(
 
         val list = RecyclerView(context).apply {
             layoutManager = GridLayoutManager(context, 4)
-            adapter = Adapter()
+            adapter = this@GalleryOverlay.adapter
         }
         list.addOnItemTouchListener(object : RecyclerView.OnItemTouchListener {
             private val detector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
@@ -56,7 +62,7 @@ class GalleryOverlay(
         setOnClickListener { hide() }
     }
 
-    fun show() { visibility = View.VISIBLE }
+    fun show() { reload(); visibility = View.VISIBLE }
     fun hide() { visibility = View.GONE }
 
     private inner class Holder(val root: LinearLayout) : RecyclerView.ViewHolder(root) {

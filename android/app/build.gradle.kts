@@ -11,8 +11,8 @@ android {
         applicationId = "io.github.youxufkhan.carozerra"
         minSdk = 29
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.3.0-modos.1"
+        versionCode = 3
+        versionName = "1.4.0-download.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -41,15 +41,5 @@ dependencies {
     androidTestImplementation("androidx.test:rules:1.6.1")
 }
 
-val syncSharedAssets by tasks.registering(Sync::class) {
-    // Only the two things the app needs — assets/readme/ stays out of the APK.
-    from(rootProject.file("../assets/clips")) { into("clips") }
-    from(rootProject.file("../assets/pioneer.png"))
-    into(layout.buildDirectory.dir("generated/sharedAssets"))
-}
-
-android.sourceSets.getByName("main").assets.srcDir(
-    layout.buildDirectory.dir("generated/sharedAssets")
-)
-
-tasks.named("preBuild") { dependsOn(syncSharedAssets) }
+// The APK carries no Pioneer clips or photo: only the original test clip in
+// src/main/assets/clips/. The rest is downloaded by the app (ClipDownloader).

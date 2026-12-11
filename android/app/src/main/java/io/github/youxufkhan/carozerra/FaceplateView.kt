@@ -17,13 +17,35 @@ class FaceplateView(
     private val repo: ClipRepository,
 ) : View(context) {
 
-    private val face: Bitmap = context.assets.open("pioneer.png").use {
-        // The source PNG is 1600x893 with a transparent margin; the visible
-        // faceplate is the 1559x503 box at (22,204). Cropping keeps the app's
-        // coordinate space identical to carozerra.py's.
-        val full = BitmapFactory.decodeStream(it)
-        Bitmap.createBitmap(full, 22, 204, 1559, 503)
+    /**
+     * The faceplate photo is not in the APK: it arrives with the downloaded clips.
+     * Until then the view runs display-only.
+     */
+    private var face: Bitmap? = null
+    private var knob: Bitmap? = null
+
+    fun reloadFace() {
+        face = try {
+            ClipLibrary.faceplateFile(context)?.inputStream()?.use {
+                // The source PNG is 1600x893 with a transparent margin; the visible
+                // faceplate is the 1559x503 box at (22,204). Cropping keeps the app's
+                // coordinate space identical to carozerra.py's.
+                val full = BitmapFactory.decodeStream(it)
+                Bitmap.createBitmap(full, 22, 204, 1559, 503)
+            }
+        } catch (e: Throwable) { null }
+        knob = face?.let { f ->
+            val rx = (Geometry.LKNOB_DISC_X * Geometry.BASE_W).toInt()
+            val ry = (Geometry.LKNOB_DISC_Y * Geometry.BASE_H).toInt()
+            val cx = (Geometry.LKNOB.first * Geometry.BASE_W).toInt()
+            val cy = (Geometry.LKNOB.second * Geometry.BASE_H).toInt()
+            Bitmap.createBitmap(f, cx - rx, cy - ry, 2 * rx, 2 * ry)
+        }
+        invalidate()
     }
+
+    /** True when only the OEL is shown: chosen, or forced while there is no faceplate. */
+    private val oelOnly: Boolean get() = displayOnly || face == null
 
     private val facePaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val crisp = Paint()                       // no filtering: hard OEL pixels
@@ -33,7 +55,7 @@ class FaceplateView(
     private var clip: RenderClip? = null
     private var frame = 0
 
-    var clipName: String = ClipCatalog.all.first()
+    var clipName: String = ClipLibrary.all.first()
         set(value) {
             field = value
             loadClip(value)
@@ -63,7 +85,7 @@ class FaceplateView(
         }.start()
     }
 
-    init { loadClip(clipName) }
+    init { reloadFace(); loadClip(clipName) }
 
     /** False until the first background decode lands. The selftest waits on it. */
     val clipLoaded: Boolean get() = clip != null
@@ -72,7 +94,7 @@ class FaceplateView(
         private set
 
     private val categoryClips: List<String>
-        get() = ClipCatalog.categories[categoryIndex].clips
+        get() = ClipLibrary.categories[categoryIndex.coerceIn(0, ClipLibrary.categories.size - 1)].clips
 
     private var indexInCategory = 0
 
@@ -90,13 +112,13 @@ class FaceplateView(
     }
 
     fun cycleCategory() {
-        categoryIndex = (categoryIndex + 1) % ClipCatalog.categories.size
+        categoryIndex = (categoryIndex + 1) % ClipLibrary.categories.size
         indexInCategory = 0
         clipName = categoryClips[0]
     }
 
     fun select(name: String) {
-        val catIdx = ClipCatalog.categories.indexOfFirst { name in it.clips }
+        val catIdx = ClipLibrary.categories.indexOfFirst { name in it.clips }
         if (catIdx < 0) return
         categoryIndex = catIdx
         indexInCategory = categoryClips.indexOf(name).coerceAtLeast(0)
@@ -125,16 +147,10 @@ class FaceplateView(
     var volumePercent: Int = 50
         set(value) { field = value.coerceIn(0, 100); invalidate() }
 
-    private val knob: Bitmap = run {
-        val rx = (Geometry.LKNOB_DISC_X * Geometry.BASE_W).toInt()
-        val ry = (Geometry.LKNOB_DISC_Y * Geometry.BASE_H).toInt()
-        val cx = (Geometry.LKNOB.first * Geometry.BASE_W).toInt()
-        val cy = (Geometry.LKNOB.second * Geometry.BASE_H).toInt()
-        Bitmap.createBitmap(face, cx - rx, cy - ry, 2 * rx, 2 * ry)
-    }
     private val knobClip = android.graphics.Path()
 
     private fun drawKnob(canvas: Canvas) {
+        val knob = knob ?: return
         val r = faceplateRect()
         val cx = r.left + Geometry.LKNOB.first * r.width()
         val cy = r.top + Geometry.LKNOB.second * r.height()
@@ -182,8 +198,8 @@ class FaceplateView(
             android.view.MotionEvent.ACTION_DOWN -> {
                 downX = event.x; downY = event.y; downAt = event.eventTime
                 val hit = Geometry.hit(bx, by)
-                draggingKnob = !displayOnly && hit?.control == Control.VOLUME
-                swipeCandidate = hit == null || displayOnly
+                draggingKnob = !oelOnly && hit?.control == Control.VOLUME
+                swipeCandidate = hit == null || oelOnly
                 if (draggingKnob) {
                     knobAngle = angleToKnob(bx, by)
                     dragPct = volumePercent.toFloat()
@@ -224,7 +240,7 @@ class FaceplateView(
                     return true
                 }
                 // In display-only mode the buttons are not drawn, so none can be hit.
-                val hit = if (displayOnly) null else Geometry.hit(bx, by)
+                val hit = if (oelOnly) null else Geometry.hit(bx, by)
                 if (hit == null && travelled < tapSlopPx &&
                     screenRect().contains(event.x, event.y)
                 ) {
@@ -317,7 +333,7 @@ class FaceplateView(
 
     /** Contain-fit: same math as carozerra.py's fit(). */
     fun faceplateRect(): RectF {
-        if (displayOnly) {
+        if (oelOnly) {
             val sw = Geometry.SCREEN[2] * Geometry.BASE_W
             val sh = Geometry.SCREEN[3] * Geometry.BASE_H
             val s = minOf(width / sw, height / sh) * 0.96f
@@ -358,12 +374,13 @@ class FaceplateView(
 
     override fun onDraw(canvas: Canvas) {
         if (blackout) { canvas.drawColor(0xFF000000.toInt()); return }
-        if (displayOnly) {
+        val f = face
+        if (oelOnly || f == null) {
             canvas.drawColor(0xFF000000.toInt())
         } else {
             val r = faceplateRect()
-            src.set(0, 0, face.width, face.height)
-            canvas.drawBitmap(face, src, r, facePaint)
+            src.set(0, 0, f.width, f.height)
+            canvas.drawBitmap(f, src, r, facePaint)
             drawKnob(canvas)
         }
 
@@ -385,7 +402,7 @@ class FaceplateView(
 
         overlays.draw(
             canvas, screen, clipName,
-            ClipCatalog.categoryOf(clipName), c.frames.size,
+            ClipLibrary.categoryOf(clipName), c.frames.size,
             glowIntensity == 2, scanlines, availableProvider?.invoke() ?: false,
         )
 
