@@ -12,6 +12,15 @@ class MainActivity : Activity() {
     private lateinit var repo: ClipRepository
     private lateinit var view: FaceplateView
     private lateinit var gallery: GalleryOverlay
+    internal lateinit var modeMenu: ModeMenu
+    private var settings = PlaySettings()
+    private val random = java.util.Random()
+    private val autoplay = object : Runnable {
+        override fun run() {
+            advance()
+            poll.postDelayed(this, settings.intervalSec * 1000L)
+        }
+    }
     internal lateinit var card: CardOverlay
     private lateinit var audio: AudioBridge
     private lateinit var level: LevelSource
@@ -55,6 +64,7 @@ class MainActivity : Activity() {
         }
         view.onKnobLongPress = { blackoutOn() }
         view.onBandLongPress = { finish() }
+        view.onScreenTap = { openMenu() }
         view.onControl = { hit ->
             when (hit.control) {
                 Control.PRESET -> { view.selectPreset(hit.data); true }
@@ -103,17 +113,62 @@ class MainActivity : Activity() {
         root.addView(view)
         gallery = GalleryOverlay(this, repo) { name ->   // the same repository the view uses
             view.select(name)
+            if (settings.mode == PlayMode.FIXED) {
+                settings = settings.copy(fixedClip = name)
+                settings.save(this)
+            }
         }
         root.addView(gallery)
         card = CardOverlay(this)
         root.addView(card)
+        settings = PlaySettings.load(this)
+        view.displayOnly = settings.displayOnly
+        modeMenu = ModeMenu(this, settings, onStart = { applySettings(it) }, onExit = { finish() })
+        root.addView(modeMenu)
         setContentView(root)
 
         // SelftestTest explicitly dismisses this before sampling the OEL -- if you
         // add another overlay that auto-shows at launch, update that test too.
-        card.show()
-        android.os.Handler(android.os.Looper.getMainLooper())
-            .postDelayed({ card.hide() }, 5000L)
+        modeMenu.show(withCountdown = true)
+    }
+
+    private fun openMenu() {
+        poll.removeCallbacks(autoplay)
+        modeMenu.show(withCountdown = false)
+    }
+
+    private fun applySettings(s: PlaySettings) {
+        settings = s
+        view.displayOnly = s.displayOnly
+        poll.removeCallbacks(autoplay)
+        when (s.mode) {
+            PlayMode.FIXED -> {
+                if (s.fixedClip in ClipCatalog.all) view.select(s.fixedClip)
+                gallery.show()
+            }
+            else -> {
+                advance()
+                poll.postDelayed(autoplay, s.intervalSec * 1000L)
+            }
+        }
+    }
+
+    /** Next clip for the automatic modes, drawn from the chosen pool. */
+    private fun advance() {
+        val pool = settings.pool
+        if (pool.isEmpty()) return
+        val next = when (settings.mode) {
+            PlayMode.RANDOM -> {
+                if (pool.size == 1) pool[0] else {
+                    var pick: String
+                    do { pick = pool[random.nextInt(pool.size)] } while (pick == view.clipName)
+                    pick
+                }
+            }
+            PlayMode.SEQUENCE -> pool[(pool.indexOf(view.clipName) + 1).mod(pool.size)]
+            PlayMode.FIXED -> return
+        }
+        view.select(next)
     }
 
     /**
@@ -173,6 +228,7 @@ class MainActivity : Activity() {
 
     private fun bandPressed() {
         when {
+            modeMenu.isShowing -> modeMenu.hide()
             gallery.isShowing -> gallery.hide()
             card.isShowing -> card.hide()
             else -> view.flash("HOLD TO EXIT")
@@ -208,12 +264,17 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         poll.post(pollVolume)
+        if (::modeMenu.isInitialized && !modeMenu.isShowing && settings.mode != PlayMode.FIXED) {
+            poll.removeCallbacks(autoplay)
+            poll.postDelayed(autoplay, settings.intervalSec * 1000L)
+        }
         startLevelSourceIfGranted()
     }
 
     override fun onPause() {
         level.stop()
         poll.removeCallbacks(pollVolume)
+        poll.removeCallbacks(autoplay)
         super.onPause()
     }
 

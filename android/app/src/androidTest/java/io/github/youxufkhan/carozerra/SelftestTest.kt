@@ -83,7 +83,7 @@ class SelftestTest {
             // must be dismissed here too -- any sibling view drawn on top of
             // FaceplateView will mask this test's sample window regardless of whether
             // the clip itself renders correctly.
-            scenario.onActivity { activity -> activity.card.hide() }
+            scenario.onActivity { activity -> activity.card.hide(); activity.modeMenu.hide() }
 
             var distinctOnScreen = 0
             var liveOelColours: Set<Int> = emptySet()

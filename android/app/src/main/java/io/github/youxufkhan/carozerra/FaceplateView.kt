@@ -108,6 +108,16 @@ class FaceplateView(
     var onKnobTap: (() -> Unit)? = null
     var onKnobLongPress: (() -> Unit)? = null
     var onBandLongPress: (() -> Unit)? = null
+    /** A still tap on the OEL screen itself (no control there). */
+    var onScreenTap: (() -> Unit)? = null
+
+    /**
+     * Fill the view with the OEL alone: no faceplate art, no buttons. The
+     * faceplate keeps its geometry, scaled so its SCREEN rect fills the view,
+     * so screenRect()/toBase() stay consistent with the full layout.
+     */
+    var displayOnly: Boolean = false
+        set(value) { field = value; invalidate() }
 
     var blackout: Boolean = false
         set(value) { field = value; invalidate() }
@@ -172,8 +182,8 @@ class FaceplateView(
             android.view.MotionEvent.ACTION_DOWN -> {
                 downX = event.x; downY = event.y; downAt = event.eventTime
                 val hit = Geometry.hit(bx, by)
-                draggingKnob = hit?.control == Control.VOLUME
-                swipeCandidate = hit == null
+                draggingKnob = !displayOnly && hit?.control == Control.VOLUME
+                swipeCandidate = hit == null || displayOnly
                 if (draggingKnob) {
                     knobAngle = angleToKnob(bx, by)
                     dragPct = volumePercent.toFloat()
@@ -213,7 +223,14 @@ class FaceplateView(
                     nextClip(if (event.x < downX) 1 else -1)
                     return true
                 }
-                val hit = Geometry.hit(bx, by)
+                // In display-only mode the buttons are not drawn, so none can be hit.
+                val hit = if (displayOnly) null else Geometry.hit(bx, by)
+                if (hit == null && travelled < tapSlopPx &&
+                    screenRect().contains(event.x, event.y)
+                ) {
+                    onScreenTap?.invoke()
+                    return true
+                }
                 if (hit?.control == Control.BAND && held >= 600L) {
                     onBandLongPress?.invoke()
                 } else {
@@ -300,6 +317,19 @@ class FaceplateView(
 
     /** Contain-fit: same math as carozerra.py's fit(). */
     fun faceplateRect(): RectF {
+        if (displayOnly) {
+            val sw = Geometry.SCREEN[2] * Geometry.BASE_W
+            val sh = Geometry.SCREEN[3] * Geometry.BASE_H
+            val s = minOf(width / sw, height / sh) * 0.96f
+            val fw = Geometry.BASE_W * s
+            val fh = Geometry.BASE_H * s
+            val cx = (Geometry.SCREEN[0] + Geometry.SCREEN[2] / 2f) * fw
+            val cy = (Geometry.SCREEN[1] + Geometry.SCREEN[3] / 2f) * fh
+            val left = width / 2f - cx
+            val top = height / 2f - cy
+            frameRect.set(left, top, left + fw, top + fh)
+            return frameRect
+        }
         val s = minOf(width / Geometry.BASE_W, height / Geometry.BASE_H)
         val fw = Geometry.BASE_W * s
         val fh = Geometry.BASE_H * s
@@ -328,10 +358,14 @@ class FaceplateView(
 
     override fun onDraw(canvas: Canvas) {
         if (blackout) { canvas.drawColor(0xFF000000.toInt()); return }
-        val r = faceplateRect()
-        src.set(0, 0, face.width, face.height)
-        canvas.drawBitmap(face, src, r, facePaint)
-        drawKnob(canvas)
+        if (displayOnly) {
+            canvas.drawColor(0xFF000000.toInt())
+        } else {
+            val r = faceplateRect()
+            src.set(0, 0, face.width, face.height)
+            canvas.drawBitmap(face, src, r, facePaint)
+            drawKnob(canvas)
+        }
 
         val c = clip ?: return
         val screen = screenRect()
