@@ -15,6 +15,8 @@ object ClipLibrary {
 
     const val TEST_CLIP = "teste.lkd"
     private const val TEST_CATEGORY = "Teste"
+    /** Clips installed from a disk whose names are not in the upstream catalog. */
+    const val IMPORTED_CATEGORY = "Importados"
 
     private var dir: File? = null
     private var present: Set<String> = emptySet()
@@ -32,9 +34,14 @@ object ClipLibrary {
 
     val downloadedCount: Int get() = ClipCatalog.all.count { it in present }
 
+    /** Every installed clip except the built-in test pattern, catalogued or not. */
+    val installedCount: Int get() = present.count { it != TEST_CLIP }
+
     val categories: List<Category>
         get() = listOf(Category(TEST_CATEGORY, listOf(TEST_CLIP))) +
             ClipCatalog.categories.map { c -> Category(c.name, c.clips.filter { it in present }) }
+                .filter { it.clips.isNotEmpty() } +
+            listOf(Category(IMPORTED_CATEGORY, present.filter { it !in ClipCatalog.all && it != TEST_CLIP }.sorted()))
                 .filter { it.clips.isNotEmpty() }
 
     val all: List<String> get() = categories.flatMap { it.clips }

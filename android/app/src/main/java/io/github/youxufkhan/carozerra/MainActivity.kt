@@ -126,7 +126,8 @@ class MainActivity : Activity() {
         view.displayOnly = settings.displayOnly
         modeMenu = ModeMenu(this, settings,
             onStart = { applySettings(it) }, onExit = { finish() },
-            onDownload = { startDownload() })
+            onDownload = { startDownload() },
+            onImport = { startImport() })
         root.addView(modeMenu)
         setContentView(root)
 
@@ -156,6 +157,61 @@ class MainActivity : Activity() {
                 )
             },
         )
+    }
+
+    private val importer by lazy { ClipImporter(this) }
+
+    /** Pick a folder on the USB drive / HDD; fall back to scanning mounts directly. */
+    private fun startImport() {
+        val pick = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT_TREE)
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(pick, REQ_IMPORT_TREE)
+            modeMenu.setLibraryStatus("Escolha a pasta do pendrive ou HD com os arquivos .lkd", busy = false)
+        } catch (e: android.content.ActivityNotFoundException) {
+            // Head units without the system file picker: read the mounted volumes.
+            if (checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) scanMounted()
+            else requestPermissions(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE), REQ_STORAGE)
+        }
+    }
+
+    private fun scanMounted() {
+        val roots = importer.mountedRoots()
+        if (roots.isEmpty()) {
+            modeMenu.setLibraryStatus("Nenhum pendrive ou HD encontrado. Conecte o disco e tente de novo.", busy = false)
+            return
+        }
+        modeMenu.setLibraryStatus("Procurando em ${roots.size} disco(s)…", busy = true)
+        importer.fromMountedVolumes(::importProgress, ::importDone)
+    }
+
+    private fun importProgress(text: String) = modeMenu.setLibraryStatus(text, busy = true)
+
+    private fun importDone(r: ClipImporter.Result) {
+        if (r.faceplate) view.reloadFace()
+        modeMenu.refreshLibrary()
+        val msg = when {
+            r.installed == 0 && !r.faceplate -> "Nenhum arquivo .lkd válido encontrado nessa pasta."
+            else -> "${r.installed} clipe(s) instalado(s)" +
+                (if (r.faceplate) " + painel do rádio" else "") +
+                (if (r.skipped > 0) ". ${r.skipped} arquivo(s) inválido(s) ignorado(s)." else ".")
+        }
+        modeMenu.setLibraryStatus(msg, busy = false)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_IMPORT_TREE) return
+        val tree = data?.data
+        if (resultCode != RESULT_OK || tree == null) {
+            modeMenu.refreshLibrary(); return
+        }
+        modeMenu.setLibraryStatus("Lendo a pasta…", busy = true)
+        importer.fromTree(tree, ::importProgress, ::importDone)
     }
 
     private fun openMenu() {
@@ -316,8 +372,16 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(
         requestCode: Int, permissions: Array<out String>, grantResults: IntArray
     ) {
-        if (requestCode == 1 &&
-            grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) startLevelSourceIfGranted()
+        val granted = grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (requestCode == 1 && granted) startLevelSourceIfGranted()
+        if (requestCode == REQ_STORAGE) {
+            if (granted) scanMounted()
+            else modeMenu.setLibraryStatus("Sem permissão para ler o pendrive/HD.", busy = false)
+        }
+    }
+
+    private companion object {
+        const val REQ_IMPORT_TREE = 41
+        const val REQ_STORAGE = 42
     }
 }

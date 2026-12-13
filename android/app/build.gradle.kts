@@ -12,7 +12,7 @@ android {
         minSdk = 29
         targetSdk = 36
         versionCode = 3
-        versionName = "1.4.0-download.1"
+        versionName = "1.5.0-modos"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
