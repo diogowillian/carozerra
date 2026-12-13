@@ -170,10 +170,10 @@ class MainActivity : Activity() {
             modeMenu.setLibraryStatus("Escolha a pasta do pendrive ou HD com os arquivos .lkd", busy = false)
         } catch (e: android.content.ActivityNotFoundException) {
             // Head units without the system file picker: read the mounted volumes.
-            if (checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) ==
+            if (androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.READ_EXTERNAL_STORAGE) ==
                 android.content.pm.PackageManager.PERMISSION_GRANTED
             ) scanMounted()
-            else requestPermissions(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE), REQ_STORAGE)
+            else androidx.core.app.ActivityCompat.requestPermissions(this, arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE), REQ_STORAGE)
         }
     }
 
@@ -259,7 +259,7 @@ class MainActivity : Activity() {
      * Android just gates both behind the same permission.
      */
     private fun maybeRequestMicPermission() {
-        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+        if (androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO)
             == android.content.pm.PackageManager.PERMISSION_GRANTED
         ) return
 
@@ -278,7 +278,7 @@ class MainActivity : Activity() {
             )
             .setPositiveButton("Continue") { _, _ ->
                 prefs.edit().putBoolean("mic_rationale_shown", true).apply()
-                requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 1)
+                androidx.core.app.ActivityCompat.requestPermissions(this, arrayOf(android.Manifest.permission.RECORD_AUDIO), 1)
             }
             .setNegativeButton("Not now") { _, _ ->
                 prefs.edit().putBoolean("mic_rationale_shown", true).apply()
@@ -361,7 +361,7 @@ class MainActivity : Activity() {
     }
 
     private fun startLevelSourceIfGranted() {
-        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+        if (androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO)
             == android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
             level.start()

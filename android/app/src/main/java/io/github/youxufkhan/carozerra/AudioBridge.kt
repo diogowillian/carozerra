@@ -37,11 +37,21 @@ class AudioBridge(context: Context) {
 
     /** TA on the real unit interrupts audio; mute is its nearest honest analogue. */
     fun toggleMute() {
-        am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_TOGGLE_MUTE, 0)
+        if (android.os.Build.VERSION.SDK_INT >= 23) {
+            am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_TOGGLE_MUTE, 0)
+        } else {
+            @Suppress("DEPRECATION")
+            am.setStreamMute(AudioManager.STREAM_MUSIC, !legacyMuted)
+            legacyMuted = !legacyMuted
+        }
         refreshVolume()
     }
 
-    val isMuted: Boolean get() = am.isStreamMute(AudioManager.STREAM_MUSIC)
+    private var legacyMuted = false
+
+    val isMuted: Boolean
+        get() = if (android.os.Build.VERSION.SDK_INT >= 23) am.isStreamMute(AudioManager.STREAM_MUSIC)
+        else legacyMuted
 
     fun isMusicActive(): Boolean = am.isMusicActive
 

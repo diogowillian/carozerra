@@ -6,13 +6,18 @@ plugins {
 android {
     namespace = "io.github.youxufkhan.carozerra"
     compileSdk = 36
+    // minSdk 21 so older head units install it; NewApi keeps newer calls guarded.
+    lint {
+        checkOnly += "NewApi"
+        abortOnError = true
+    }
 
     defaultConfig {
         applicationId = "io.github.youxufkhan.carozerra"
-        minSdk = 29
+        minSdk = 21
         targetSdk = 36
         versionCode = 3
-        versionName = "1.5.0-modos"
+        versionName = "1.5.1-modos"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
