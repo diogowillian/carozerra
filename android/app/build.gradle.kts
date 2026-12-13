@@ -10,6 +10,8 @@ android {
     lint {
         checkOnly += "NewApi"
         abortOnError = true
+        textReport = true
+        textOutput = file("stdout")
     }
 
     defaultConfig {
@@ -32,12 +34,15 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // java.util APIs newer than the device (e.g. computeIfAbsent) on Android 5-6.
+        isCoreLibraryDesugaringEnabled = true
     }
 }
 
 kotlin { jvmToolchain(17) }
 
 dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     testImplementation("junit:junit:4.13.2")
