@@ -279,7 +279,7 @@ class FaceplateView(
     var scanlines: Boolean = true
         set(value) { field = value; invalidate() }
 
-    private val pixelFont: Typeface = context.resources.getFont(R.font.smallest_pixel_7)
+    private val pixelFont: Typeface = androidx.core.content.res.ResourcesCompat.getFont(context, R.font.smallest_pixel_7) ?: Typeface.MONOSPACE
 
     val overlays = OelOverlays(pixelFont)
 
@@ -302,7 +302,7 @@ class FaceplateView(
     }
 
     private val bloom = Paint(Paint.FILTER_BITMAP_FLAG).apply {
-        blendMode = android.graphics.BlendMode.SCREEN
+        xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SCREEN)
     }
     private val scanPaint = Paint().apply { color = 0x46000000 }
     private var scanLines = FloatArray(0)
